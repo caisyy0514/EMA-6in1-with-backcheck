@@ -65,12 +65,11 @@ export interface SingleMarketData {
 
 export type MarketDataCollection = Record<string, SingleMarketData>;
 
-// --- Strategy Interface 2.0 ---
 export type OrderAction = 'BUY' | 'SELL' | 'HOLD' | 'UPDATE_TPSL' | 'CLOSE';
 
 export interface StrategySignal {
   action: OrderAction;
-  size: string; // "15%" or absolute "1.5"
+  size: string;
   leverage: string;
   stopLoss: string;
   takeProfit?: string;
@@ -116,13 +115,20 @@ export interface SystemLog {
   message: string;
 }
 
-// --- Backtest Types ---
 export interface BacktestConfig {
   coin: string;
   initialBalance: number;
   leverage: number;
   days: number;
-  slippage: number; // e.g. 0.0005 (0.05%)
+  slippage: number;
+}
+
+export interface BacktestEvent {
+  time: number;
+  type: 'SIGNAL' | 'TRADE' | 'INFO' | 'WARNING';
+  action: string;
+  message: string;
+  price: number;
 }
 
 export interface BacktestTrade {
@@ -150,5 +156,7 @@ export interface BacktestResult {
   expectancy: number;
   finalBalance: number;
   trades: BacktestTrade[];
+  events: BacktestEvent[];
   equityCurve: { time: number; equity: number }[];
+  aiAnalysis?: string;
 }
