@@ -65,14 +65,17 @@ export interface SingleMarketData {
 
 export type MarketDataCollection = Record<string, SingleMarketData>;
 
-export interface TradingDecisionDetail {
-  action: 'BUY' | 'SELL' | 'HOLD' | 'UPDATE_TPSL' | 'CLOSE';
-  confidence: string;
-  position_size: string;
+// --- Strategy Interface 2.0 ---
+export type OrderAction = 'BUY' | 'SELL' | 'HOLD' | 'UPDATE_TPSL' | 'CLOSE';
+
+export interface StrategySignal {
+  action: OrderAction;
+  size: string; // "15%" or absolute "1.5"
   leverage: string;
-  profit_target: string;
-  stop_loss: string;
-  invalidation_condition: string;
+  stopLoss: string;
+  takeProfit?: string;
+  reason: string;
+  confidence: string;
 }
 
 export interface AIDecision {
@@ -82,9 +85,17 @@ export interface AIDecision {
   market_assessment: string;
   hot_events_overview: string;
   coin_analysis: string;
-  trading_decision: TradingDecisionDetail;
+  trading_decision: {
+    action: OrderAction;
+    confidence: string;
+    position_size: string;
+    leverage: string;
+    profit_target: string;
+    stop_loss: string;
+    invalidation_condition: string;
+  };
   reasoning: string;
-  action: 'BUY' | 'SELL' | 'HOLD' | 'UPDATE_TPSL' | 'CLOSE';
+  action: OrderAction;
   size: string;
   leverage: string;
   timestamp?: number;
@@ -135,6 +146,8 @@ export interface BacktestResult {
   totalPnl: number;
   maxDrawdown: number;
   sharpeRatio: number;
+  recoveryDays: number;
+  expectancy: number;
   finalBalance: number;
   trades: BacktestTrade[];
   equityCurve: { time: number; equity: number }[];
