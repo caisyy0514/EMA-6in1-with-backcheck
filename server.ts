@@ -3,7 +3,6 @@ import express from 'express';
 import cors from 'cors';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { GoogleGenAI } from "@google/genai";
 import { MarketDataCollection, AccountContext, AIDecision, SystemLog, AppConfig, BacktestConfig, BacktestResult } from './types';
 import { DEFAULT_CONFIG, COIN_CONFIG } from './constants';
 import * as okxService from './services/okxService';
@@ -130,8 +129,13 @@ app.post('/api/backtest', async (req, res) => {
 
 app.post('/api/backtest/analyze', async (req, res) => {
     const result: BacktestResult = req.body;
+    const apiKey = config.deepseekApiKey;
+
+    if (!apiKey) {
+        return res.status(400).json({ error: "未配置 DeepSeek API Key，无法进行 AI 诊断" });
+    }
+
     try {
-        const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
         const prompt = `
         作为加密货币量化专家，请深度诊断以下 ETH 滚仓策略回测结果：
         - 标的: ${result.config.coin}
@@ -146,17 +150,32 @@ app.post('/api/backtest/analyze', async (req, res) => {
         1. 策略在该周期的核心瓶颈（回撤原因）。
         2. 给针对性执行建议（如是否适合实盘）。
         3. 参数优化建议（EMA周期、杠杆等）。
-        回答请简洁有力，直接给出结论。
+        回答请简洁有力，直接使用中文。
         `;
 
-        const response = await ai.models.generateContent({
-            model: 'gemini-3-flash-preview',
-            contents: prompt
+        const response = await fetch('https://api.deepseek.com/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${apiKey}`
+            },
+            body: JSON.stringify({
+                model: 'deepseek-chat',
+                messages: [
+                    { role: 'system', content: '你是一位专业的加密货币量化交易策略分析师。' },
+                    { role: 'user', content: prompt }
+                ],
+                temperature: 0.7
+            })
         });
 
-        res.json({ analysis: response.text });
+        const data = await response.json();
+        if (data.error) throw new Error(data.error.message || "DeepSeek API Error");
+
+        res.json({ analysis: data.choices[0].message.content });
     } catch (e: any) {
-        res.status(500).json({ error: e.message });
+        console.error("Backtest Analysis Error:", e);
+        res.status(500).json({ error: `AI 诊断失败: ${e.message}` });
     }
 });
 

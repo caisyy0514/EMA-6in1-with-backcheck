@@ -165,5 +165,5 @@ export const getTradingDecision = async (
 };
 
 export const testConnection = async (apiKey: string): Promise<string> => {
-    return "Gemini API Connected (Simulated)";
+    return "DeepSeek API Connected (Simulated)";
 };

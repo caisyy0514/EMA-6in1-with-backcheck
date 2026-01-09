@@ -57,9 +57,14 @@ const BacktestModal: React.FC<Props> = ({ isOpen, onClose, coin }) => {
         body: JSON.stringify(data)
       });
       const resJson = await res.json();
-      setAiReport(resJson.analysis);
+      if (resJson.error) {
+          setAiReport(`诊断失败: ${resJson.error}`);
+      } else {
+          setAiReport(resJson.analysis);
+      }
     } catch (e) {
       console.error(e);
+      setAiReport("连接分析接口失败，请检查网络或 DeepSeek API 配置。");
     } finally {
       setAnalyzing(false);
     }
@@ -74,7 +79,7 @@ const BacktestModal: React.FC<Props> = ({ isOpen, onClose, coin }) => {
             <h2 className="text-xl font-bold text-white flex items-center gap-2">
               <BarChart3 className="text-okx-primary" /> Backtest Engine 3.0 (Cloud Intelligence)
             </h2>
-            <p className="text-xs text-okx-subtext mt-1">深度回测引擎：支持 365+ 天高频模拟 & AI 智能诊断</p>
+            <p className="text-xs text-okx-subtext mt-1">深度回测引擎：支持 365+ 天高频模拟 & DeepSeek 智能诊断</p>
           </div>
           <button onClick={onClose} className="text-okx-subtext hover:text-white transition-colors">
             <X size={24} />
@@ -171,7 +176,7 @@ const BacktestModal: React.FC<Props> = ({ isOpen, onClose, coin }) => {
                     <div className="bg-okx-primary/5 border border-okx-primary/20 rounded-2xl overflow-hidden shadow-xl">
                         <div className="px-5 py-3 border-b border-okx-primary/20 flex items-center justify-between bg-okx-primary/10">
                             <div className="flex items-center gap-2 text-okx-primary font-bold text-xs uppercase tracking-widest">
-                                <Sparkles size={16} /> Gemini AI 深度量化诊断
+                                <Sparkles size={16} /> DeepSeek AI 深度量化诊断
                             </div>
                             {analyzing && <Activity className="animate-spin text-okx-primary" size={16} />}
                         </div>
