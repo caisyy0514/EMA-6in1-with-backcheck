@@ -30,28 +30,47 @@ export const runBacktest = async (
         const currentHigh = parseFloat(currentCandle.h);
         const currentLow = parseFloat(currentCandle.l);
         const currentClose = parseFloat(currentCandle.c);
+        const currentOpen = parseFloat(currentCandle.o);
 
-        // --- Trend Flip Detection ---
-        const history1HForTrend = allCandles1H.filter(c => parseInt(c.ts) <= currentTime).slice(-2);
-        if (history1HForTrend.length === 2) {
-            const latest1H = history1HForTrend[history1HForTrend.length - 1];
-            const currentTrend = (latest1H.ema15 && latest1H.ema60) 
-                ? (latest1H.ema15 > latest1H.ema60 ? 'UP' : 'DOWN') 
-                : 'NEUTRAL';
+        // --- 1. Intra-bar Protection Logic (Simulating "Touch-Triggered" SL Updates) ---
+        // This ensures that if the price hits the 7.8% ROI target within the current 3m candle, 
+        // the stop loss is moved to break-even BEFORE we check if the candle's wick hit the old stop loss.
+        if (position) {
+            const isLong = position.side === 'long';
+            const bestPriceInBar = isLong ? currentHigh : currentLow;
             
-            if (currentTrend !== lastTrend && currentTrend !== 'NEUTRAL') {
-                events.push({
-                    time: currentTime,
-                    type: 'INFO',
-                    action: 'TREND_FLIP',
-                    message: `大周期趋势转为: ${currentTrend}`,
-                    price: currentClose
-                });
-                lastTrend = currentTrend;
+            // Calculate potential Net ROI at the best point of the candle
+            const sizeCoins = position.size * contractVal;
+            const rawUplAtPeak = isLong 
+                ? (bestPriceInBar - position.avgPrice) * sizeCoins 
+                : (position.avgPrice - bestPriceInBar) * sizeCoins;
+            
+            const estTotalFee = (sizeCoins * position.avgPrice + sizeCoins * bestPriceInBar) * TAKER_FEE_RATE;
+            const peakNetRoi = (rawUplAtPeak - estTotalFee) / position.margin;
+
+            // Strategy rule: 7.8% Net ROI triggers BE+ protection
+            if (peakNetRoi >= 0.078) {
+                const feeBuffer = position.avgPrice * 0.002;
+                const bePrice = isLong ? position.avgPrice + feeBuffer : position.avgPrice - feeBuffer;
+                
+                // Logic: Only move SL if it improves our safety (closer to profit or at least BE)
+                const isImprovement = isLong ? (bePrice > position.sl) : (position.sl === 0 || bePrice < position.sl);
+                
+                if (isImprovement) {
+                    const oldSl = position.sl;
+                    position.sl = bePrice;
+                    events.push({
+                        time: currentTime,
+                        type: 'SIGNAL',
+                        action: 'MOVE_SL',
+                        message: `[盘中触价保护] ROI达标(${ (peakNetRoi*100).toFixed(1) }%), 止损移至保本: ${oldSl.toFixed(2)} -> ${bePrice.toFixed(2)}`,
+                        price: bestPriceInBar
+                    });
+                }
             }
         }
 
-        // --- 1. Intra-bar Liquidations & Stop Loss Check ---
+        // --- 2. Intra-bar Liquidations & Stop Loss Check ---
         if (position) {
             let isStopped = false;
             let exitPrice = 0;
@@ -103,7 +122,7 @@ export const runBacktest = async (
             }
         }
 
-        // --- 2. Strategy Execution ---
+        // --- 3. Strategy Analysis (At Candle Close) ---
         const history3m = allCandles3m.slice(0, i + 1).slice(-300);
         const history1H = allCandles1H.filter(c => parseInt(c.ts) <= currentTime).slice(-300);
 
@@ -127,7 +146,7 @@ export const runBacktest = async (
 
         const signal: StrategySignal = getStrategySignal(config.coin, mockMarket, mockAccount);
 
-        // --- 3. Action Execution ---
+        // --- 4. Signal Application (Immediate Execution) ---
         if ((signal.action === 'BUY' || signal.action === 'SELL') && !position) {
             const side = signal.action === 'BUY' ? 'long' : 'short';
             const entryPrice = currentClose * (side === 'long' ? (1 + config.slippage) : (1 - config.slippage));
@@ -189,18 +208,21 @@ export const runBacktest = async (
             });
             position = null;
         } else if (signal.action === 'UPDATE_TPSL' && position) {
-            const oldSL = position.sl;
-            position.sl = parseFloat(signal.stopLoss);
-            events.push({
-                time: currentTime,
-                type: 'SIGNAL',
-                action: 'MOVE_SL',
-                message: `移动止损保护: ${oldSL.toFixed(2)} -> ${position.sl.toFixed(2)}`,
-                price: currentClose
-            });
+            const newSl = parseFloat(signal.stopLoss);
+            if (newSl !== position.sl) {
+                const oldSL = position.sl;
+                position.sl = newSl;
+                events.push({
+                    time: currentTime,
+                    type: 'SIGNAL',
+                    action: 'MOVE_SL',
+                    message: `收盘保本保护: ${oldSL.toFixed(2)} -> ${position.sl.toFixed(2)}`,
+                    price: currentClose
+                });
+            }
         }
 
-        // --- 4. Equity Tracking ---
+        // --- 5. Equity Tracking ---
         let unrealized = 0;
         if (position) {
             const sizeCoins = position.size * contractVal;
@@ -209,7 +231,7 @@ export const runBacktest = async (
         equityCurve.push({ time: currentTime, equity: balance + (position ? position.margin : 0) + unrealized });
     }
 
-    // --- 5. Advanced Analytics ---
+    // --- 6. Analytics ---
     const finalEquity = equityCurve[equityCurve.length - 1].equity;
     const totalPnl = finalEquity - initialBalance;
     const wins = trades.filter(t => t.pnl > 0);
