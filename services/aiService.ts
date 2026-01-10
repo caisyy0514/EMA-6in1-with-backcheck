@@ -154,9 +154,10 @@ export const getTradingDecision = async (
     apiKey: string,
     marketData: MarketDataCollection,
     accountData: AccountContext,
-    logs: SystemLog[]
+    logs: SystemLog[],
+    enabledCoins: string[] // New Parameter
 ): Promise<AIDecision[]> => {
-    const promises = Object.keys(COIN_CONFIG).map(async (coinKey) => {
+    const promises = enabledCoins.map(async (coinKey) => {
         if (!marketData[coinKey]) return null;
         return await analyzeCoin(coinKey, apiKey, marketData[coinKey], accountData, logs);
     });

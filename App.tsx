@@ -6,7 +6,7 @@ import HistoryModal from './components/HistoryModal';
 import DecisionReport from './components/DecisionReport';
 import BacktestModal from './components/BacktestModal';
 import { MarketDataCollection, AccountContext, AIDecision, SystemLog, AppConfig, PositionData } from './types';
-import { Settings, Play, Pause, Activity, Terminal, History, Wallet, TrendingUp, AlertTriangle, ExternalLink, ShieldCheck, Crosshair, DollarSign, Layers, X, Coins, Zap, BarChart3 } from 'lucide-react';
+import { Settings, Play, Pause, Activity, Terminal, History, Wallet, TrendingUp, AlertTriangle, ExternalLink, ShieldCheck, Crosshair, DollarSign, Layers, X, Coins, Zap, BarChart3, ShieldAlert } from 'lucide-react';
 import { DEFAULT_CONFIG, COIN_CONFIG, TAKER_FEE_RATE } from './constants';
 
 const App: React.FC = () => {
@@ -78,6 +78,7 @@ const App: React.FC = () => {
 
   const currentCoinData = marketData ? marketData[activeCoin] : null;
   const currentDecision = decisions[activeCoin] || null;
+  const isActiveCoinEnabled = config.enabledCoins?.includes(activeCoin);
 
   const renderPositionCard = (pos: PositionData) => {
     const isLong = pos.posSide === 'long';
@@ -243,7 +244,9 @@ const App: React.FC = () => {
         
           <div className="lg:col-span-8 flex flex-col gap-4 lg:h-full h-auto min-h-0">
             <div className="flex gap-2 shrink-0 overflow-x-auto pb-1">
-                {Object.keys(COIN_CONFIG).map(coin => (
+                {Object.keys(COIN_CONFIG).map(coin => {
+                    const isEnabled = config.enabledCoins?.includes(coin);
+                    return (
                     <button
                         key={coin}
                         onClick={() => setActiveCoin(coin)}
@@ -251,11 +254,11 @@ const App: React.FC = () => {
                             activeCoin === coin 
                             ? 'bg-okx-primary text-white border-okx-primary' 
                             : 'bg-okx-card text-okx-subtext border-okx-border'
-                        }`}
+                        } ${!isEnabled ? 'opacity-30' : ''}`}
                     >
-                        <Coins size={12} /> {coin}
+                        <Coins size={12} /> {coin} {!isEnabled && <span className="text-[10px] opacity-50">(OFF)</span>}
                     </button>
-                ))}
+                )})}
             </div>
 
             <div className="lg:h-[60%] h-[400px] bg-okx-card rounded-xl border border-okx-border overflow-hidden relative group shadow-lg shrink-0">
@@ -286,7 +289,7 @@ const App: React.FC = () => {
                       [{new Date(log.timestamp).toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' })}]
                     </span>
                     <span className={`font-black shrink-0 w-[60px] text-center rounded-[2px] text-[10px] py-0.5 ${
-                      log.type === 'ERROR' ? 'bg-red-500/10 text-okx-down border border-red-500/20' :
+                      log.type === 'ERROR' ? 'bg-okx-down/10 text-okx-down border border-red-500/20' :
                       log.type === 'SUCCESS' ? 'bg-emerald-500/10 text-okx-up border border-emerald-500/20' :
                       log.type === 'WARNING' ? 'bg-amber-500/10 text-amber-500 border border-amber-500/20' :
                       log.type === 'TRADE' ? 'bg-blue-500/10 text-blue-400 border border-blue-500/20' :
@@ -324,7 +327,18 @@ const App: React.FC = () => {
                       </h2>
                   </div>
                   <div className="p-4 bg-[#121214]">
-                      {currentDecision ? (() => {
+                      {!isActiveCoinEnabled ? (
+                          <div className="py-8 flex flex-col items-center justify-center text-okx-subtext gap-3 border border-dashed border-okx-border rounded-lg bg-okx-bg/20">
+                              <ShieldAlert size={32} className="opacity-30" />
+                              <div className="text-xs font-bold">该币种交易已关闭</div>
+                              <button 
+                                onClick={() => setIsSettingsOpen(true)}
+                                className="text-[10px] text-okx-primary hover:underline"
+                              >
+                                前往设置开启
+                              </button>
+                          </div>
+                      ) : currentDecision ? (() => {
                           const coinConf = COIN_CONFIG[activeCoin];
                           const price = parseFloat(currentCoinData?.ticker?.last || '0');
                           const lev = parseFloat(currentDecision.leverage || '20');

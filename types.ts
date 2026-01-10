@@ -106,6 +106,7 @@ export interface AppConfig {
   okxPassphrase: string;
   deepseekApiKey: string;
   isSimulation: boolean;
+  enabledCoins: string[];
 }
 
 export interface SystemLog {

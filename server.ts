@@ -59,7 +59,10 @@ const runTradingLoop = async () => {
         if (now - lastAnalysisTime < intervalMs) return;
         lastAnalysisTime = now;
         if (!marketData || !accountData) return;
-        const decisions = await aiService.getTradingDecision(config.deepseekApiKey, marketData, accountData, logs);
+        
+        const enabledCoins = config.enabledCoins || [];
+        const decisions = await aiService.getTradingDecision(config.deepseekApiKey, marketData, accountData, logs, enabledCoins);
+        
         for (const decision of decisions) {
             decision.timestamp = Date.now();
             latestDecisions[decision.coin] = decision;
